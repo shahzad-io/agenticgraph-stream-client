@@ -23,10 +23,17 @@ For development, use Node.js 22.18 or later in 22.x, or 24.11 or later in 24.x (
 
 ## Live SSE harness
 
-`npm run integration:sse` runs the client against a real Laravel app that uses AgenticGraph. It needs an LLM key in the app's `.env` and Redis on 127.0.0.1:6379. It flushes Redis databases 5 and 6 before it starts. These environment variables are optional:
+`npm run integration:sse` runs the client against a real Laravel app that uses AgenticGraph. It needs an LLM key in the app's `.env` and a Redis.
+
+**Warning: before it starts, the harness runs `FLUSHDB` on Redis databases 5 and 6. This deletes every key in them. Use a disposable Redis.** For example, start one with `docker run --rm -d -p 6390:6379 redis:7` and set `REDIS_PORT=6390`.
+
+The harness flushes the Redis at `REDIS_HOST` and `REDIS_PORT`, and the app uses the same one. These two values replace the ones in the app's `.env`. The harness does not flush port 6379 unless `SSE_ALLOW_FLUSH_6379` is `1`. These environment variables are optional, but without `REDIS_PORT` the harness stops, because the default port is 6379:
 
 | Variable | Use | Default |
 |---|---|---|
+| `REDIS_HOST` | The Redis host | `127.0.0.1` |
+| `REDIS_PORT` | The Redis port | `6379` |
+| `SSE_ALLOW_FLUSH_6379` | Set to `1` to let the harness flush a Redis on port 6379 | not set |
 | `SSE_APP_PATH` | The Laravel app folder | `../workflow-agents`, next to this repository |
 | `SSE_APP_HOST` | The host that the servers bind to and that the client calls | `127.0.0.1` |
 | `SSE_APP_PORT` | The first of three ports: normal server, short server, proxy | `8711` |
