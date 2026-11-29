@@ -24,8 +24,11 @@
  *   SSE_APP_HOST     host the servers bind to and the client calls (default 127.0.0.1)
  *   SSE_APP_PORT     first of three ports: normal server, short server, proxy (default 8711)
  *   SSE_HARNESS_OUT  folder for the JSON report (default <os tmpdir>/agenticgraph-sse-harness)
+ *   REDIS_HOST       the Redis the harness flushes and the app uses (default 127.0.0.1)
+ *   REDIS_PORT       its port (default 6379)
+ *   SSE_ALLOW_FLUSH_6379  set to 1 to let the harness flush a Redis on port 6379
  *
- * Needs: an LLM key in the app's .env, Redis on 127.0.0.1:6379.
+ * Needs: an LLM key in the app's .env, and a disposable Redis (set REDIS_PORT).
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -49,12 +52,17 @@ const PROXY_PORT = LONG_PORT + 2;
 const SHORT_MAX_DURATION = '0.5';
 const SHORT_RETRY_MS = '200';
 
+const REDIS_HOST = process.env.REDIS_HOST || '127.0.0.1';
+const REDIS_PORT = Number(process.env.REDIS_PORT || 6379);
+
 const LONG = `http://${HOST}:${LONG_PORT}`;
 const SHORT = `http://${HOST}:${SHORT_PORT}`;
 
-/** Every PHP process: Redis DB 5/6, Redis queue and stream store, no tracing. */
+/** Every PHP process: the Redis that is flushed, DB 5/6, Redis queue and stream store, no tracing. */
 const PHP_ENV = {
   ...process.env,
+  REDIS_HOST,
+  REDIS_PORT: String(REDIS_PORT),
   REDIS_DB: '5',
   REDIS_CACHE_DB: '6',
   STREAM_STORE_DRIVER: 'redis',
@@ -86,7 +94,17 @@ async function waitFor(predicate, timeoutMs, label) {
 const children = [];
 
 function flushRedis() {
-  const result = spawnSync('php', ['-r', '$r = new Redis(); $r->connect("127.0.0.1", 6379); foreach ([5, 6] as $db) { $r->select($db); $r->flushDb(); } echo "ok";']);
+  // phpredis can read a port below 1 as 6379, so only a real port number gets through.
+  if (!Number.isInteger(REDIS_PORT) || REDIS_PORT < 1 || REDIS_PORT > 65535) {
+    throw new Error(`REDIS_PORT is not a port number: ${process.env.REDIS_PORT}`);
+  }
+
+  if (REDIS_PORT === 6379 && process.env.SSE_ALLOW_FLUSH_6379 !== '1') {
+    throw new Error(`Refused to flush Redis databases 5 and 6 on ${REDIS_HOST}:6379, the default Redis port. `
+      + 'Set REDIS_PORT to the port of a disposable Redis. To flush port 6379 anyway, set SSE_ALLOW_FLUSH_6379=1.');
+  }
+
+  const result = spawnSync('php', ['-r', '$r = new Redis(); $r->connect($argv[1], (int) $argv[2]); foreach ([5, 6] as $db) { $r->select($db); $r->flushDb(); } echo "ok";', '--', REDIS_HOST, String(REDIS_PORT)]);
 
   if (String(result.stdout) !== 'ok') {
     throw new Error(`Redis flush failed: ${result.stderr}`);
