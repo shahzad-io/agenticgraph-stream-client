@@ -2,12 +2,13 @@
 
 ## 0.2.3 - 2026-12-25
 
-An app no longer loses events that arrive before it listens. No change is needed in the app. Read the behavior changes.
+An app no longer loses events that arrive before it listens. No change is needed in the app, except when a React component makes its transport in the render (see Fixed). Read the behavior changes.
 
 ### Fixed
 
 - **Events that arrive before the first listener are saved.** The stream gives them to the first `on()`, `subscribe()` or `events()`, once and in order, on SSE and on broadcast. Up to 0.2.2 they were lost. This happened when an app called `on()` after an `await` or a timer, and with an `EventSource` that delivers the first events together with `open`: the `eventsource` package on Node.js 24.24, and some functions passed as `eventSourceFactory`.
 - **React `useStreamSelector` gets every event from the start.** It listens in an effect, so on a reload of a finished run it lost some or all of the stored events, also in the browser. `useAgenticStream` in React and Vue now adds its listeners at the same time as the selectors of that render.
+- **The React examples in the READMEs make the transport with `useMemo`.** Before, they made it in the render, so each render opened a new connection, without end. If you copied that example, change it: from this version such a component shows no text.
 
 ### Behavior changes
 

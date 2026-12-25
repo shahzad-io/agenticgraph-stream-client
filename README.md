@@ -83,11 +83,12 @@ Add your listeners directly after `connect()`. The stream saves the events that 
 ```tsx
 import { SSETransport } from '@agenticgraph/stream-client';
 import { useAgenticStream } from '@agenticgraph/stream-react';
+import { useMemo } from 'react';
 
 function Chat({ streamId }: { streamId: string }) {
-  const { text, status, error, reconnect } = useAgenticStream({
-    transport: new SSETransport({ url: `/agentic-graph/streams/${streamId}` }),
-  });
+  // Make the transport once per stream. A new transport on each render opens a new connection each time.
+  const transport = useMemo(() => new SSETransport({ url: `/agentic-graph/streams/${streamId}` }), [streamId]);
+  const { text, status, error, reconnect } = useAgenticStream({ transport });
 
   return (
     <div>
