@@ -24,7 +24,20 @@ export class AsyncEventStream {
 
   private closed = false;
 
+  /** Events that arrived before the first listener; null after they are delivered, or when there were none. */
+  private early: StreamEvent[] | null = [];
+
   dispatch(event: StreamEvent): void {
+    if (this.early !== null) {
+      this.early.push(event);
+
+      return;
+    }
+
+    this.deliver(event);
+  }
+
+  private deliver(event: StreamEvent): void {
     if (this.closed) {
       return;
     }
@@ -40,9 +53,39 @@ export class AsyncEventStream {
     }
   }
 
+  /** In a microtask, so every listener that is added in the same tick gets the early events. */
+  private releaseEarly(): void {
+    if (!this.early?.length) {
+      this.early = null;
+
+      return;
+    }
+
+    queueMicrotask(() => {
+      // Every listener is gone again (an unsubscribe in the same tick): keep the events for the next one.
+      if (this.early === null || (this.listeners.size === 0 && this.iteratorSinks.size === 0)) {
+        return;
+      }
+
+      // Not forEach: an event that arrives during the delivery goes to the end, and is delivered here too.
+      for (const event of this.early) {
+        try {
+          this.deliver(event);
+        } catch (error) {
+          queueMicrotask(() => {
+            throw error;
+          });
+        }
+      }
+
+      this.early = null;
+    });
+  }
+
   addListener(filter: string | undefined, handler: StreamEventHandler): () => void {
     const id = Symbol('listener');
     this.listeners.set(id, { filter, handler });
+    this.releaseEarly();
 
     return () => {
       this.listeners.delete(id);
@@ -63,7 +106,7 @@ export class AsyncEventStream {
 
   /**
    * Returns a fresh async iterable. Each iterator receives events from the moment it is created
-   * forward (no replay). Multiple concurrent `.events()` iterators are supported - each gets
+   * forward (no replay). The first listener or iterator also gets the events that arrived before it. Multiple concurrent `.events()` iterators are supported - each gets
    * every event dispatched after its creation.
    */
   createIterable(): AsyncIterable<StreamEvent> {
@@ -84,6 +127,7 @@ export class AsyncEventStream {
     };
 
     this.iteratorSinks.add(sink);
+    this.releaseEarly();
 
     return {
       [Symbol.asyncIterator]() {
@@ -115,6 +159,7 @@ export class AsyncEventStream {
 
   close(): void {
     this.closed = true;
+    this.early = null;
 
     for (const sink of this.iteratorSinks) {
       sink.close();

@@ -92,7 +92,8 @@ export class AgenticStream {
 
   /**
    * Fresh async iterable over the internal event stream (no replay).
-   * Multiple concurrent iterators each receive events from creation forward.
+   * Multiple concurrent iterators each receive events from creation forward. Events that arrived before
+   * the first `on()`, `subscribe()` or `events()` are saved and go to it; a later listener does not get them.
    */
   events(): AsyncIterable<StreamEvent> {
     return this.eventStream.createIterable();

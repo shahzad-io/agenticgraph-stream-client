@@ -42,8 +42,6 @@ export function useAgenticStream(options: UseAgenticStreamOptions): {
   const lastEvent = shallowRef<StreamEvent | null>(null);
   const client = shallowRef<AgenticStream | null>(null);
 
-  let unsubEvents: (() => void) | undefined;
-  let unsubStatus: (() => void) | undefined;
   let stream: AgenticStream | null = null;
   let connecting: StreamTransport | null = null;
   /** Bumped by every cleanup: a connect() that started before it is stale. */
@@ -74,28 +72,37 @@ export function useAgenticStream(options: UseAgenticStreamOptions): {
     connecting = null;
     stream = connected;
     client.value = stream;
-    status.value = stream.status;
-    error.value = stream.error;
-    interrupt.value = stream.interrupt;
+  }
 
-    unsubEvents = stream.on((event) => {
+  // In a watcher, as useStreamSelector: all listeners of this flush are added in one tick and get the early events.
+  watch(client, (connected, _previous, onCleanup) => {
+    if (connected === null) {
+      return;
+    }
+
+    const syncStatus = () => {
+      if (client.value === connected) {
+        status.value = connected.status;
+        error.value = connected.error;
+        interrupt.value = connected.interrupt;
+      }
+    };
+    const unsubEvents = connected.on((event) => {
       lastEvent.value = event;
       text.value = appendTextDelta(text.value, event);
       finalText.value = appendFinalTextDelta(finalText.value, event);
     });
+    const unsubStatus = connected.onStatusChange(syncStatus);
+    // After on(), so after the early events: `text` and `lastEvent` are there when `status` is `complete`.
+    queueMicrotask(syncStatus);
 
-    unsubStatus = stream.onStatusChange((nextStatus, snapshot) => {
-      status.value = nextStatus;
-      error.value = snapshot.error;
-      interrupt.value = snapshot.interrupt;
+    onCleanup(() => {
+      unsubEvents();
+      unsubStatus();
     });
-  }
+  });
 
   function cleanup(): void {
-    unsubEvents?.();
-    unsubStatus?.();
-    unsubEvents = undefined;
-    unsubStatus = undefined;
     generation += 1;
     // Still connecting: stop the transport by hand, so it does not go on trying. connect() then resolves.
     void (stream ? stream.disconnect() : connecting?.disconnect());
