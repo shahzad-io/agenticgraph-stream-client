@@ -33,13 +33,14 @@ stream.onStatusChange((status, snapshot) => render(status, snapshot.error));
 ```
 
 - `on(type, handler)` returns an unsubscribe function. `on(handler)` receives every event. `subscribe` is an alias of `on`. `off(type, handler)` removes one.
-- `events()` is an async iterable from the moment you start iterating. It has no replay.
+- `events()` is an async iterable from the moment you call it. It has no replay.
+- Add listeners directly after `connect()`. Events that arrive before the first `on()`, `subscribe()` or `events()` are saved and go to every listener added in that same tick (client 0.2.3; older clients lose them). A listener added later gets only new events. An app that never listens keeps every event in memory until `disconnect()`.
 - `status`: `idle`, `streaming`, `complete`, `interrupted`, `error`.
 - `interrupt`: `{ checkpointId, reason, node, payload }`. `payload` is the full wire interrupt payload; the app's own review data is at `payload.interrupt_payload`.
 - `error`: `kind` is `connection`, `stream_error`, `terminal_error` or `replay_unavailable`. `canReconnect` is true only for `connection`. A `terminal_error` carries `meta.message` and `error_type` when the server exposes error details.
 - Custom events (client 0.1.1, core 0.2.1): the transport sends `?custom_events=wrap` on the first request, every reconnect and every `resolveUrl` URL, and delivers `custom_event` frames under the author's type to `on()`, the selectors and the hooks' `lastEvent`. Against core 0.2.0 the parameter is ignored and they do not arrive.
 - Error details: by default the server sends a generic `error_type` (`ExecutionFailed`, `StreamError`) and message. For a model provider failure `error_type` is a `ProviderErrorCategory`: `rate_limited`, `provider_unavailable` or `provider_error`. The real exception class and message arrive only when the server sets `AGENTICGRAPH_STREAM_EXPOSE_ERROR_DETAILS`. Types: `ProviderErrorCategory`, `ErrorType`, `GraphFailedReason`, `ExecutionTerminalMeta`.
-- `execution_terminal` handlers run while `status` and `error` still hold their previous values; the status changes right after.
+- `execution_terminal` handlers run while `status` and `error` still hold their previous values; the status changes right after. If the run ended before the first listener was added, they run after the status change.
 - `disconnect()` closes the stream and the transport. `reconnect()` is a manual reconnect: it does nothing when the transport is already connected. `useAgenticStream` (React and Vue) returns `reconnect()` too. A successful reconnect moves `status` from `error` to `streaming`, clears `error` and keeps the text. `error.canReconnect` is `false` when the first connect failed.
 
 ## Reconnect (SSETransport)
@@ -131,7 +132,7 @@ const stream = await AgenticStream.connect({ transport });
 With Vite, import the package from `resources/js/app.js` and load it with `@vite()`. With no bundler, load the pinned CDN build: `dist/index.global.js` sets the global `window.AgenticGraphStream`. The package exports it as `./iife`, and `unpkg` and `jsdelivr` point to it.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@agenticgraph/stream-client@0.2.2/dist/index.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@agenticgraph/stream-client@0.2.3/dist/index.global.js"></script>
 <script>
   const { AgenticStream, SSETransport } = window.AgenticGraphStream;
   AgenticStream.connect({ transport: new SSETransport({ url: streamUrl }) });

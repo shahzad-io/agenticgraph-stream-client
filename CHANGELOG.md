@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.3 - 2026-12-25
+
+An app no longer loses events that arrive before it listens. No change is needed in the app. Read the behavior changes.
+
+### Fixed
+
+- **Events that arrive before the first listener are saved.** The stream gives them to the first `on()`, `subscribe()` or `events()`, once and in order, on SSE and on broadcast. Up to 0.2.2 they were lost. This happened when an app called `on()` after an `await` or a timer, and with an `EventSource` that delivers the first events together with `open`: the `eventsource` package on Node.js 24.24, and some functions passed as `eventSourceFactory`.
+- **React `useStreamSelector` gets every event from the start.** It listens in an effect, so on a reload of a finished run it lost some or all of the stored events, also in the browser. `useAgenticStream` in React and Vue now adds its listeners at the same time as the selectors of that render.
+
+### Behavior changes
+
+- **A late first listener also gets the earlier events.** Before, it got only the events that came after it. A listener that you add after the saved events were delivered still gets only new events.
+- **Saved events arrive in a microtask after the first listener is added**, so every listener that you add in the same tick gets them. If all of these listeners are removed before that, the events stay saved for the next listener. If a handler throws on a saved event, the other events still arrive and the error is reported as an uncaught error.
+- **An app that never listens uses more memory.** The stream keeps every event until the first listener or `disconnect()`. If you read only `status`, add an empty listener: `stream.on(() => {})`.
+- **A run that ended before the first listener:** `execution_terminal` handlers run after the status change, not before it. The hooks are not affected: when `status` is `complete`, `text` and `lastEvent` are complete too.
+- **`disconnect()` drops the saved events.**
+
+### Changed
+
+- The CDN examples in the README and the skill pin this version.
+- Development only: vite 8.3.8 (GHSA-p4f5-76q4-ffq7), and the `eventsource` package for a test. Vite is not in the published packages.
+
 ## 0.2.2 - 2026-11-27
 
 No change to the runtime code. The built JavaScript and source maps are the same, byte for byte, as a tsup 8 build of the same source. In the type declarations, only the export statements changed: type exports are now in an `export type` statement. The exported names are the same, and the Node.js requirement of the packages stays 18+.

@@ -1,6 +1,6 @@
 {
   "name": "@agenticgraph/stream-client",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Framework-agnostic streaming SDK for AgenticGraph wire events",
   "keywords": [
     "agenticgraph",
@@ -62,6 +62,7 @@
     }
   },
   "devDependencies": {
+    "eventsource": "^5.1.7",
     "tsup": "^9.0.0",
     "typescript": "^5.8.3",
     "vitest": "^5.0.5"

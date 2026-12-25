@@ -69,6 +69,15 @@ stream.onStatusChange((status) => {
 });
 ```
 
+### When to add listeners
+
+Add your listeners directly after `connect()`. The stream saves the events that arrive before the first `on()`, `subscribe()` or `events()`, and gives them to it (from client 0.2.3):
+
+- Every listener that you add in the same tick gets the saved events, once and in order. A listener that you add later gets only new events.
+- `onStatusChange()` does not get earlier changes. Read `stream.status` when you add it. If the run ended before the first listener, `execution_terminal` handlers run after the status change.
+- An app that never listens keeps every event in memory until `disconnect()`. If you read only `status`, add an empty listener: `stream.on(() => {})`.
+- `disconnect()` drops the saved events.
+
 ### React
 
 ```tsx
@@ -138,7 +147,7 @@ cp node_modules/@agenticgraph/stream-client/dist/index.global.js public/js/agent
 </script>
 ```
 
-From a CDN, pin the version: `https://unpkg.com/@agenticgraph/stream-client@0.2.2/dist/index.global.js` or `https://cdn.jsdelivr.net/npm/@agenticgraph/stream-client@0.2.2/dist/index.global.js` serves the same file.
+From a CDN, pin the version: `https://unpkg.com/@agenticgraph/stream-client@0.2.3/dist/index.global.js` or `https://cdn.jsdelivr.net/npm/@agenticgraph/stream-client@0.2.3/dist/index.global.js` serves the same file.
 
 ## Custom events (SSE)
 

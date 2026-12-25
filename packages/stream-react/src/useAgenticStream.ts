@@ -55,8 +55,6 @@ export function useAgenticStream(options: UseAgenticStreamOptions): UseAgenticSt
 
   useEffect(() => {
     let stream: AgenticStream | null = null;
-    let unsubEvents: (() => void) | undefined;
-    let unsubStatus: (() => void) | undefined;
     let cancelled = false;
 
     setText('');
@@ -86,31 +84,44 @@ export function useAgenticStream(options: UseAgenticStreamOptions): UseAgenticSt
       }
 
       setClient(stream);
-      setStatus(stream.status);
-      setError(stream.error);
-      setInterrupt(stream.interrupt);
-
-      unsubEvents = stream.on((event) => {
-        setLastEvent(event);
-        setText((current) => appendTextDelta(current, event));
-        setFinalText((current) => appendFinalTextDelta(current, event));
-      });
-
-      unsubStatus = stream.onStatusChange((nextStatus, snapshot) => {
-        setStatus(nextStatus);
-        setError(snapshot.error);
-        setInterrupt(snapshot.interrupt);
-      });
     })();
 
     return () => {
       cancelled = true;
-      unsubEvents?.();
-      unsubStatus?.();
       // Still connecting: stop the transport by hand, so it does not go on trying. connect() then resolves.
       void (stream ? stream.disconnect() : transport.disconnect());
     };
   }, [transport]);
+
+  // In an effect, as useStreamSelector: all listeners of this commit are added in one tick and get the early events.
+  useEffect(() => {
+    if (client === null) {
+      return;
+    }
+
+    let active = true;
+    const syncStatus = () => {
+      if (active) {
+        setStatus(client.status);
+        setError(client.error);
+        setInterrupt(client.interrupt);
+      }
+    };
+    const unsubEvents = client.on((event) => {
+      setLastEvent(event);
+      setText((current) => appendTextDelta(current, event));
+      setFinalText((current) => appendFinalTextDelta(current, event));
+    });
+    const unsubStatus = client.onStatusChange(syncStatus);
+    // After on(), so after the early events: `text` and `lastEvent` are there when `status` is `complete`.
+    queueMicrotask(syncStatus);
+
+    return () => {
+      active = false;
+      unsubEvents();
+      unsubStatus();
+    };
+  }, [client]);
 
   const resume = useCallback(
     async (decision: unknown) => {
